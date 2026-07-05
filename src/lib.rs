@@ -11,7 +11,7 @@ use bevy::{
         schedule::{InternedSystemSet, IntoScheduleConfigs, ScheduleConfigs, SystemSet},
         system::{Query, Res},
     },
-    math::{FloatExt, Mat2, Quat, Vec2},
+    math::{FloatExt, Quat, Rot2, Vec2},
     reflect::Reflect,
     state::{app::AppExtStates, condition::in_state, state::States},
     time::{Fixed, Time},
@@ -183,36 +183,23 @@ impl Mul<f32> for Force2 {
 
 /// 2D Rotation.
 /// This is stored as a complex number pair, e.g. cos(theta), i sin(theta).
-#[derive(
-    Component,
-    Debug,
-    Clone,
-    Copy,
-    Deref,
-    DerefMut,
-    Add,
-    AddAssign,
-    Sub,
-    SubAssign,
-    PartialEq,
-    Reflect,
-)]
-pub struct Rotation2(pub Vec2);
+#[derive(Component, Debug, Clone, Copy, Deref, DerefMut, PartialEq, Reflect)]
+pub struct Rotation2(pub Rot2);
 impl Default for Rotation2 {
     fn default() -> Self {
-        Self(Vec2::X)
+        Self(Rot2::default())
     }
 }
 impl Rotation2 {
     /// Creates a 2D vector containing [angle.cos(), angle.sin()].
     /// `angle` is expected in radians.
     pub fn from_angle(angle: f32) -> Self {
-        Self(Vec2::from_angle(angle))
+        Self(Rot2::radians(angle))
     }
 
     /// Rotates a Rotation2 by the angular velocity.
     pub fn rotate_dt(&mut self, angular_velocity: AngularVelocity2, dt: f32) {
-        self.0 = Mat2::from_angle(angular_velocity.0 * dt) * self.0;
+        self.0 = Rot2::radians(angular_velocity.0 * dt) * self.0;
     }
 }
 impl Into<Quat> for Rotation2 {
@@ -231,11 +218,11 @@ impl Into<Quat> for Rotation2 {
     /// sin(θ / 2) = sin(θ) / (2 * cos(θ / 2))
     fn into(self) -> Quat {
         // Special case: self.x ≈ -1 (θ ≈ π), avoid divide by zero.
-        if (self.0.x + 1.0).abs() < f32::EPSILON {
+        if (self.0.cos + 1.0).abs() < f32::EPSILON {
             Quat::from_xyzw(0.0, 0.0, 1.0, 0.0)
         } else {
-            let w = ((self.0.x + 1.0) * 0.5).sqrt();
-            let z = self.0.y / (2.0 * w);
+            let w = ((self.0.cos + 1.0) * 0.5).sqrt();
+            let z = self.0.sin / (2.0 * w);
             Quat::from_xyzw(0.0, 0.0, z, w)
         }
     }
@@ -332,7 +319,7 @@ pub fn update(
         transform.translation.x = smoothed_position.x;
         transform.translation.y = smoothed_position.y;
 
-        let angle = rotation.0.to_angle();
+        let angle = rotation.0.as_radians();
         let prev_angle = angle - angular_velocity.0 * dt;
         let smooth_rotation = prev_angle.lerp(angle, overstep_fraction);
         transform.rotation = Quat::from_rotation_z(smooth_rotation);
@@ -389,7 +376,7 @@ pub fn fixed_update_angular(
         angular_velocity.0 += torque.0 * dt / (mass.0);
 
         rotation.rotate_dt(*angular_velocity, dt);
-        rotation.0 = Mat2::from_angle(angular_velocity.0 * dt) * rotation.0;
+        rotation.0 = Rot2::radians(angular_velocity.0 * dt) * rotation.0;
         if !rotation.0.is_normalized() {
             rotation.0 = rotation.0.normalize();
         }
@@ -510,8 +497,8 @@ mod tests {
         let dt = 0.5;
         omega.0 += tau.0 * dt;
         theta.rotate_dt(omega, dt);
-        assert!(theta.0.to_angle() > PI / 8.0 - f32::EPSILON);
-        assert!(theta.0.to_angle() < PI / 8.0 + f32::EPSILON);
+        assert!(theta.0.as_radians() > PI / 8.0 - f32::EPSILON);
+        assert!(theta.0.as_radians() < PI / 8.0 + f32::EPSILON);
     }
 
     /// Test fixed update.

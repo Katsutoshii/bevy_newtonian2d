@@ -50,7 +50,7 @@ fn gravity_bench(bencher: &mut Bencher<'_>) {
 
 fn gravity_bench_group(c: &mut Criterion) {
     // Group name or individual benchmark id
-    c.bench_function("neighbor_bench", gravity_bench);
+    c.bench_function("gravity_bench", gravity_bench);
 }
 
 // Macro to set up the benchmark group and main function
