@@ -1,5 +1,5 @@
 //! Simple 2D Newtonian physics simulation for Bevy.
-use std::ops::Mul;
+use std::ops::{Mul, MulAssign};
 
 use bevy::{
     app::{App, FixedUpdate, Plugin, Update},
@@ -191,15 +191,31 @@ impl Default for Rotation2 {
     }
 }
 impl Rotation2 {
-    /// Creates a 2D vector containing [angle.cos(), angle.sin()].
-    /// `angle` is expected in radians.
-    pub fn from_angle(angle: f32) -> Self {
-        Self(Rot2::radians(angle))
+    /// Create rotation from radians.
+    pub fn radians(radians: f32) -> Self {
+        Self(Rot2::radians(radians))
     }
-
-    /// Rotates a Rotation2 by the angular velocity.
-    pub fn rotate_dt(&mut self, angular_velocity: AngularVelocity2, dt: f32) {
-        self.0 = Rot2::radians(angular_velocity.0 * dt) * self.0;
+}
+impl Mul<Rotation2> for Rotation2 {
+    type Output = Self;
+    fn mul(self, rhs: Self) -> Self::Output {
+        Self(self.0.mul(rhs.0))
+    }
+}
+impl Mul<Rot2> for Rotation2 {
+    type Output = Self;
+    fn mul(self, rhs: Rot2) -> Self::Output {
+        Self(self.0.mul(rhs))
+    }
+}
+impl MulAssign<Rotation2> for Rotation2 {
+    fn mul_assign(&mut self, rhs: Self) {
+        self.0.mul_assign(rhs.0)
+    }
+}
+impl MulAssign<Rot2> for Rotation2 {
+    fn mul_assign(&mut self, rhs: Rot2) {
+        self.0.mul_assign(rhs)
     }
 }
 impl Into<Quat> for Rotation2 {
@@ -272,6 +288,7 @@ impl Mul<f32> for AngularVelocity2 {
 )]
 pub struct Torque2(pub f32);
 impl Torque2 {
+    pub const ZERO: Self = Self(0.0);
     pub fn towards(start: Rotation2, end: Rotation2) -> Self {
         Self(start.0.angle_to(end.0))
     }
@@ -328,7 +345,7 @@ pub fn update(
 
 /// Integrate physics over time.
 pub fn fixed_update(
-    time: Res<Time>,
+    time: Res<Time<Fixed>>,
     mut query: Query<
         (
             &mut Position2,
@@ -342,7 +359,7 @@ pub fn fixed_update(
 ) {
     // Normalize so dt ~= 1.0 for standard 60 hz fixed update.
     let dt = time.delta_secs() * 60.0;
-    for (mut position, mut velocity, mut force, mass, material) in &mut query {
+    for (mut position, mut velocity, mut force, mass, material) in query.iter_mut() {
         force.0 -= velocity.0 * material.friction;
 
         velocity.0 += force.0 * dt / (mass.0);
@@ -356,7 +373,7 @@ pub fn fixed_update(
 
 /// Integrate angular physics over time.
 pub fn fixed_update_angular(
-    time: Res<Time>,
+    time: Res<Time<Fixed>>,
     mut query: Query<
         (
             &mut Rotation2,
@@ -370,17 +387,16 @@ pub fn fixed_update_angular(
 ) {
     // Normalize so dt ~= 1.0 for standard 60 hz fixed update.
     let dt = time.delta_secs() * 60.0;
-    for (mut rotation, mut angular_velocity, mut torque, mass, material) in &mut query {
+    for (mut rotation, mut angular_velocity, mut torque, mass, material) in query.iter_mut() {
         torque.0 -= angular_velocity.0 * material.friction;
 
         angular_velocity.0 += torque.0 * dt / (mass.0);
-
-        rotation.rotate_dt(*angular_velocity, dt);
-        rotation.0 = Rot2::radians(angular_velocity.0 * dt) * rotation.0;
+        rotation.0 *= Rot2::radians(angular_velocity.0 * dt);
         if !rotation.0.is_normalized() {
-            rotation.0 = rotation.0.normalize();
+            rotation.0.fast_renormalize();
         }
-        *torque = Torque2(0.0);
+
+        *torque = Torque2::ZERO;
     }
 }
 
@@ -472,7 +488,7 @@ mod tests {
         MinimalPlugins,
         app::{App, FixedUpdate},
         ecs::system::Query,
-        math::Quat,
+        math::{Quat, Rot2},
         state::app::{AppExtStates, StatesPlugin},
         time::TimeUpdateStrategy,
     };
@@ -484,19 +500,19 @@ mod tests {
 
     #[test]
     fn test_quat() {
-        let rotation = Rotation2::from_angle(PI);
+        let rotation = Rotation2::radians(PI);
         let quat: Quat = rotation.into();
         assert_eq!(quat.z, 1.0);
     }
 
     #[test]
     fn test_torque() {
-        let mut theta = Rotation2::from_angle(0.0);
+        let mut theta = Rotation2::radians(0.0);
         let mut omega = AngularVelocity2(0.0);
         let tau = Torque2(PI / 2.0);
         let dt = 0.5;
         omega.0 += tau.0 * dt;
-        theta.rotate_dt(omega, dt);
+        theta *= Rot2::radians(omega.0 * dt);
         assert!(theta.0.as_radians() > PI / 8.0 - f32::EPSILON);
         assert!(theta.0.as_radians() < PI / 8.0 + f32::EPSILON);
     }
