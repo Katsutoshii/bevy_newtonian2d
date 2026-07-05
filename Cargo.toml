@@ -31,9 +31,17 @@ bevy = { version = "0.19", default-features = true, features = [
     "bevy_dev_tools",
     "dynamic_linking",
 ] }
+criterion = { version = "0.8", features = ["html_reports"] }
+itertools = "0.14"
 
 [[example]]
 name = "bouncing_balls"
 
 [[example]]
 name = "stress_test"
+
+
+[[bench]]
+name = "gravity"
+path = "benches/gravity.rs"
+harness = false

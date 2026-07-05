@@ -481,9 +481,19 @@ pub enum PhysicsSimulationState {
 mod tests {
     use std::f32::consts::PI;
 
-    use bevy::math::Quat;
+    use bevy::{
+        MinimalPlugins,
+        app::{App, FixedUpdate},
+        ecs::system::Query,
+        math::Quat,
+        state::app::{AppExtStates, StatesPlugin},
+        time::TimeUpdateStrategy,
+    };
 
-    use crate::{AngularVelocity2, Rotation2, Torque2};
+    use crate::{
+        AngularVelocity2, Force2, PhysicsMaterial, PhysicsPlugin, PhysicsSimulationState,
+        Position2, Rotation2, Torque2,
+    };
 
     #[test]
     fn test_quat() {
@@ -502,5 +512,33 @@ mod tests {
         theta.rotate_dt(omega, dt);
         assert!(theta.0.to_angle() > PI / 8.0 - f32::EPSILON);
         assert!(theta.0.to_angle() < PI / 8.0 + f32::EPSILON);
+    }
+
+    /// Test fixed update.
+    /// cargo test -- tests::test_fixed_update --nocapture
+    #[test]
+    fn test_fixed_update() {
+        let mut app = App::new();
+        fn fixed_update_forces(mut forces: Query<&mut Force2>) {
+            for mut force in forces.iter_mut() {
+                *force += Force2::new(0.0, -1.0);
+            }
+        }
+        app.add_plugins((MinimalPlugins, StatesPlugin, PhysicsPlugin))
+            .insert_state(PhysicsSimulationState::Running)
+            .insert_resource(TimeUpdateStrategy::FixedTimesteps(1))
+            .add_systems(FixedUpdate, fixed_update_forces);
+        app.update();
+
+        let e1 = app
+            .world_mut()
+            .spawn((Position2::new(0.0, 0.0), PhysicsMaterial::default()))
+            .id();
+
+        app.update();
+        app.update();
+
+        assert!(app.world().get::<Position2>(e1).is_some());
+        assert_eq!(app.world().get::<Position2>(e1).unwrap().0.y, -0.87890625);
     }
 }
