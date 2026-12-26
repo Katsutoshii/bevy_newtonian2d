@@ -22,6 +22,7 @@ cargo run --example bouncing_balls
 
 | bevy | bevy_newtonian2d |
 | ---- | ---------------- |
+| 0.20 | 0.20.0           |
 | 0.19 | 0.19.1           |
 | 0.18 | 0.18.0           |
 | 0.17 | 0.2.0            |
